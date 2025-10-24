@@ -13,7 +13,7 @@ In TissuePlot, you can view the proportion of different cell types at each spot,
 </p>
 <img src="fig1.png" alt="Demonstration of different views in TissuePlot"/>
 <p>
-The current implementation is tested on Visium data from <a href='https://github.com/BayraktarLab/cell2location'>Kleshchevnikov et al., 2022</a> and <a href='http://biovis.net/2024/biovisChallenges_vis/'>Bio+MedVis Challenge @ IEEE VIS 2024</a>. That includes:
+The current implementation is tested on Visium data from <a href='https://github.com/BayraktarLab/cell2location'>Kleshchevnikov et al., 2022</a> and <a href='http://biovis.net/2024/biovisChallenges_vis/'>Bio+MedVis Challenge @ IEEE VIS 2024</a>. Additionally, we include an ovarian cancer cohort: eight Visium HGSOC sections (HGSOC-P1–P8; GSM6506110–GSM6506117) with 1.5k–3.6k spots per section and ~21k–23k genes. That includes:
 </p>
 <ul>
 <li>	Tissue image: an H&E image of the tissue (e.g. image.png)</li>
