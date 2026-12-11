@@ -324,6 +324,8 @@ function registerFileUpload(inputId, uploadHandler) {
 
 fileUploadBindings.forEach(([id, handler]) => registerFileUpload(id, handler));
 
+document.getElementById("saveUMAPCoordinates").addEventListener("click", saveUMAPCoordinates);
+
 document.getElementById("folderInput").addEventListener("change", (e) => {
   uploadedFolderFiles = Array.from(e.target.files);
   document.getElementById("plotbutton").disabled = false;
@@ -412,7 +414,7 @@ async function parseAndAssignGlobals(fileList) {
 
     if (fileMap["spotumap.csv"]) {
         const umapText = await readTextFile(fileMap["spotumap.csv"]);
-        umapData = scaleData(umapText.trim().split("\n").map(r => r.trim().split(",")));
+        umapData = prepareUMAPData(umapText.trim().split("\n").map(r => r.trim().split(",")));
     } else {
         umapData = '';
     }
@@ -900,7 +902,7 @@ async function showDemo(demoValue = 'demo5', options = {}) {
         
     }
 
-    let positionsFile, valuesFile, genesFile;
+    let positionsFile, valuesFile, genesFile, umapFile;
 
     if (demoValue === 'demo1') {
         positionsFile = './demoData/mouse/SpotPositions.csv';
@@ -940,6 +942,8 @@ async function showDemo(demoValue = 'demo5', options = {}) {
         genesFile = './demoData/p4/TopExpressedGenes_SP4.csv';
     }
 
+    umapFile = `${positionsFile.substring(0, positionsFile.lastIndexOf('/') + 1)}SpotUMAP.csv`;
+
     let positionsCsv = await fetch(positionsFile)
     let positionsRes = await positionsCsv.text()
     // console.log(positionsRes);
@@ -967,6 +971,14 @@ async function showDemo(demoValue = 'demo5', options = {}) {
     const genesText = genesRes;
     const genesRows = genesText.split('\n');
     genesData = scaleData(genesRows.map(row => row.trim().split(',')));
+
+    const umapCsv = await fetch(umapFile);
+    if (umapCsv.ok) {
+        const umapText = await umapCsv.text();
+        umapData = prepareUMAPData(umapText.trim().split('\n').map(row => row.trim().split(',')));
+    } else {
+        umapData = [];
+    }
 
     document.getElementById("optionsContainer").style.display = "block";
     let defaultScaleValue = 'ColorScale1';
@@ -1101,13 +1113,18 @@ async function showUMAP(showdemoCall = 0) {
             window.currentUMAPWorker = null;
         }
         const umapPlotDiv = document.getElementById('umap-plot');
+        document.getElementById('saveUMAPCoordinates').disabled = true;
         umapPlotDiv.innerHTML = '<p>UMAP is loading...</p>';
         umapPlotDiv.style.textAlign = 'center';
+        const suppliedUMAP = Array.isArray(umapData) && umapData.length > 0 ? transformFileData(umapData) : [];
+        const hasPrecomputedUMAP = suppliedUMAP.length > 0 &&
+            Object.prototype.hasOwnProperty.call(suppliedUMAP[0], 'UMAP_1') &&
+            Object.prototype.hasOwnProperty.call(suppliedUMAP[0], 'UMAP_2');
         let topExpressedGenes = [];
-        if (showdemoCall) {
+        if (showdemoCall || (hasPrecomputedUMAP && Array.isArray(genesData) && genesData.length > 0)) {
             topExpressedGenes = transformFileData(genesData); 
         } else {
-            topExpressedGenes = transformFileData(umapData);
+            topExpressedGenes = suppliedUMAP;
         }
         window.spotClusterMembership = transformFileData(valuesData);
 
@@ -1164,18 +1181,27 @@ async function showUMAP(showdemoCall = 0) {
             throw new Error('Mismatch between gene expression rows and cluster labels.');
         }
 
-        const worker = new Worker('umapWorker.js');
-        window.currentUMAPWorker = worker; // store reference globally
+        let precomputedEmbedding = null;
+        if (hasPrecomputedUMAP) {
+            if (suppliedUMAP.length !== window.spotClusterMembership.length) {
+                throw new Error('Mismatch between precomputed UMAP coordinates and spot rows.');
+            }
+            if (Object.prototype.hasOwnProperty.call(suppliedUMAP[0], 'barcode') &&
+                suppliedUMAP.some((row, index) => row.barcode !== window.spotClusterMembership[index].barcode)) {
+                throw new Error('Precomputed UMAP barcode order does not match the spot membership file.');
+            }
+            precomputedEmbedding = suppliedUMAP.map(row => [Number(row.UMAP_1), Number(row.UMAP_2)]);
+            if (precomputedEmbedding.some(point => !point.every(Number.isFinite))) {
+                throw new Error('Precomputed UMAP coordinates must be numeric.');
+            }
+        }
+
+        const worker = precomputedEmbedding ? null : new Worker('umapWorker.js');
+        window.currentUMAPWorker = worker;
 
         return new Promise((resolve, reject) => {
-            worker.postMessage({
-                geneExpressionData,
-                clusters,
-                randomSeed: 'my-fixed-seed',
-            });
-
             // Handle results from the worker
-            worker.onmessage = (e) => {
+            const handleUMAPResult = (e) => {
                 const {
                     success,
                     embedding,
@@ -1218,6 +1244,7 @@ async function showUMAP(showdemoCall = 0) {
                         window.highlightedSpotIndex = -1;
                         });
                     }
+                    document.getElementById('saveUMAPCoordinates').disabled = false;
                     resolve();
 
                 } else {
@@ -1225,23 +1252,51 @@ async function showUMAP(showdemoCall = 0) {
                     reject(error);
                 }
 
-                worker.terminate(); // Terminating the worker after completion
+                if (worker) worker.terminate(); // Terminating the worker after completion
                 window.currentUMAPWorker = null;
             };
 
-            // Handling worker errors
-            worker.onerror = (error) => {
-                umapPlotDiv.innerHTML = `<p style="color: red;">Error: ${error.message}</p>`;
-                reject(error.message);
-                worker.terminate();
-                window.currentUMAPWorker = null;
-            };
+            if (worker) {
+                worker.onmessage = handleUMAPResult;
+                worker.onerror = (error) => {
+                    umapPlotDiv.innerHTML = `<p style="color: red;">Error: ${error.message}</p>`;
+                    reject(error.message);
+                    worker.terminate();
+                    window.currentUMAPWorker = null;
+                };
+                worker.postMessage({ geneExpressionData, clusters, randomSeed: 'my-fixed-seed' });
+            } else {
+                handleUMAPResult({ data: { success: true, embedding: precomputedEmbedding } });
+            }
         });
     } catch (error) {
         const umapPlotDiv = document.getElementById('umap-plot');
         umapPlotDiv.innerHTML = `<p style="color: red;">Error: ${error.message}</p>`;
         console.error('Error generating UMAP:', error);
     }
+}
+
+function saveUMAPCoordinates() {
+    if (!Array.isArray(currentEmbedding) || currentEmbedding.length === 0 ||
+        !Array.isArray(window.spotClusterMembership) || currentEmbedding.length !== window.spotClusterMembership.length) {
+        alert('No complete UMAP embedding is available to save.');
+        return;
+    }
+
+    const rows = ['barcode,UMAP_1,UMAP_2'];
+    currentEmbedding.forEach((point, index) => {
+        const barcode = window.spotClusterMembership[index].barcode ?? '';
+        rows.push(`${barcode},${point[0]},${point[1]}`);
+    });
+
+    const url = URL.createObjectURL(new Blob([`${rows.join('\n')}\n`], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'SpotUMAP.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
 }
 
 function reGenerateUMAP(allClusters, selectedClusters) {
@@ -1900,7 +1955,7 @@ function umapUploaded(e) {
         reader.onload = function (e) {
             const text = e.target.result;
             const rows = text.split('\n');
-            umapData = scaleData(rows.map(row => row.trim().split(',')));
+            umapData = prepareUMAPData(rows.map(row => row.trim().split(',')));
             // console.log(umapData);
         };
         reader.readAsText(file);
@@ -2850,6 +2905,11 @@ function scaleData(matrix) {
     scaledMatrix.unshift(headers);
 
     return scaledMatrix;
+}
+
+function prepareUMAPData(matrix) {
+    const headers = matrix[0] || [];
+    return headers.includes('UMAP_1') && headers.includes('UMAP_2') ? matrix : scaleData(matrix);
 }
 class Spot {
     constructor(index, barcode, x, y, radius, values, cluster) {

@@ -264,7 +264,10 @@
           <div class="tab-pane fade" id="umap-pane" role="tabpanel" aria-labelledby="umapTab" tabindex="0">
             <div class="card mt-3">
               <div class="card-header">
-                UMAP Visualization
+                <div class="d-flex justify-content-between align-items-center">
+                  <span>UMAP Visualization</span>
+                  <button id="saveUMAPCoordinates" type="button" class="btn btn-sm btn-outline-secondary" disabled>Save coordinates</button>
+                </div>
               </div>
               <div class="card-body" style="padding: 1rem 0rem 0rem 0rem;">
                 <div id="umap-plot"></div>
