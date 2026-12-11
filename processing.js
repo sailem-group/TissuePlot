@@ -807,6 +807,7 @@ function setSlidersForDemo(demo) {
 async function showDemo(demoValue = 'demo5', options = {}) {
     const demoLoadId = (window.demoLoadId || 0) + 1;
     window.demoLoadId = demoLoadId;
+    window.umapDatasetKey = `demo:${demoValue}`;
     if (window.currentUMAPWorker) {
         window.currentUMAPWorker.terminate();
         window.currentUMAPWorker = null;
@@ -959,7 +960,7 @@ async function showDemo(demoValue = 'demo5', options = {}) {
         genesFile = './demoData/p4/TopExpressedGenes_SP4.csv';
     }
 
-    umapFile = `${positionsFile.substring(0, positionsFile.lastIndexOf('/') + 1)}SpotUMAP.csv?v=20261211-2`;
+    umapFile = `${positionsFile.substring(0, positionsFile.lastIndexOf('/') + 1)}SpotUMAP.csv?v=20261211-8`;
 
     const [positionsCsv, valuesCsv, genesCsv, umapCsv] = await Promise.all([
         fetch(positionsFile),
@@ -1100,13 +1101,23 @@ function transformFileData(fileData) {
 }
 
 function getUMAPLayout() {
+    const x = Array.isArray(currentEmbedding) ? currentEmbedding.map(point => point[0]) : [];
+    const y = Array.isArray(currentEmbedding) ? currentEmbedding.map(point => point[1]) : [];
+    const paddedRange = values => {
+        if (!values.length) return undefined;
+        const min = Math.min(...values);
+        const max = Math.max(...values);
+        const padding = Math.max((max - min) * 0.05, 0.5);
+        return [min - padding, max + padding];
+    };
     return {
-        xaxis: { title: 'UMAP Dimension 1' },
-        yaxis: { title: 'UMAP Dimension 2' },
+        xaxis: { title: 'UMAP Dimension 1', range: paddedRange(x) },
+        yaxis: { title: 'UMAP Dimension 2', range: paddedRange(y) },
         height: 300,
         width: 400,
         margin: { t: 30, r: 10 },
         showlegend: false,
+        uirevision: window.umapDatasetKey || 'uploaded-umap',
     };
 }
 
@@ -1260,7 +1271,7 @@ async function showUMAP(showdemoCall = 0) {
                     if (window.mode === 'genes' && selectedGenes.length > 0) {
                         reGenerateUMAP(clusters, []);
                     } else {
-                        Plotly.newPlot('umap-plot', [trace], getUMAPLayout(), config);
+                        Plotly.react('umap-plot', [trace], getUMAPLayout(), config);
                         const umapPlotDiv = document.getElementById('umap-plot');
 
                         umapPlotDiv.on('plotly_hover', function(data) {
@@ -1368,7 +1379,7 @@ function reGenerateUMAP(allClusters, selectedClusters) {
                 hoverinfo: 'text',
                 text: window.top3CellTypeTexts
             };
-            Plotly.newPlot('umap-plot', [originalTrace], getUMAPLayout(), config);
+            Plotly.react('umap-plot', [originalTrace], getUMAPLayout(), config);
             const umapPlotDiv = document.getElementById('umap-plot');
 
             umapPlotDiv.on('plotly_hover', function(data) {
@@ -1430,8 +1441,6 @@ function reGenerateUMAP(allClusters, selectedClusters) {
     }    
 
     const umapPlotDiv = document.getElementById('umap-plot');
-    // umapPlotDiv.innerHTML = '';
-    umapPlotDiv.innerHTML = '<p>Re-generating UMAP...</p>';
 
     // const colors = ['red', 'green', 'yellow', 'orange', 'purple'];
 
@@ -1455,8 +1464,7 @@ function reGenerateUMAP(allClusters, selectedClusters) {
         )
     };
 
-    umapPlotDiv.innerHTML = '';
-    Plotly.newPlot('umap-plot', [trace], getUMAPLayout(), config);
+    Plotly.react('umap-plot', [trace], getUMAPLayout(), config);
 
     umapPlotDiv.on('plotly_hover', function(data) {
     if (data && data.points && data.points.length > 0) {
@@ -1476,7 +1484,6 @@ function highlightCellTypesOnUMAP(selectedCellTypes) {
     }
 
     const umapPlotDiv = document.getElementById('umap-plot');
-    umapPlotDiv.innerHTML = '<p>Rendering UMAP by cell type...</p>';
 
     const topCellTypes = window.spotClusterMembership.map((spot) => {
         const keys = Object.keys(spot).filter(k =>
@@ -1515,8 +1522,7 @@ function highlightCellTypesOnUMAP(selectedCellTypes) {
         text: window.top3CellTypeTexts
     };
 
-    umapPlotDiv.innerHTML = '';
-    Plotly.newPlot("umap-plot", [trace], getUMAPLayout(), config);
+    Plotly.react("umap-plot", [trace], getUMAPLayout(), config);
 
     umapPlotDiv.on('plotly_hover', function (data) {
         if (data?.points?.length) {
@@ -1541,7 +1547,6 @@ function highlightUMAPRow(allClusters, indexToHighlight) {
     const y = currentEmbedding.map((pt) => pt[1]);
 
     const umapPlotDiv = document.getElementById('umap-plot');
-    umapPlotDiv.innerHTML = '<p>Updating UMAP...</p>';
 
     let colorArray;
 
@@ -1601,9 +1606,8 @@ function highlightUMAPRow(allClusters, indexToHighlight) {
         hoverinfo: 'text',
     };
 
-    umapPlotDiv.innerHTML = '';
     const newTraces = [allPointsTrace];
-    Plotly.newPlot('umap-plot', [allPointsTrace, highlightedPointTrace], getUMAPLayout(), config);
+    Plotly.react('umap-plot', [allPointsTrace, highlightedPointTrace], getUMAPLayout(), config);
     umapPlotDiv.on('plotly_hover', function(data) {
         let middleIndex = data?.points?.[0]?.pointIndex ?? -1;
         window.highlightedSpotIndex = middleIndex + 1;
