@@ -89,6 +89,9 @@ function updateChartsIfInGeneMode() {
     updateSpotColorsFromSelectedGenes();
     showGeneExpressionByClusterBarChart(dataSpots);
     showGeneExpressionByCellTypeBarChart(dataSpots);
+    if (document.getElementById("umapTab").classList.contains("active") && currentEmbedding) {
+      reGenerateUMAP(window.clusterInfo, []);
+    }
   }
 }
 
@@ -802,6 +805,20 @@ function setSlidersForDemo(demo) {
 }
 
 async function showDemo(demoValue = 'demo5', options = {}) {
+    const demoLoadId = (window.demoLoadId || 0) + 1;
+    window.demoLoadId = demoLoadId;
+    if (window.currentUMAPWorker) {
+        window.currentUMAPWorker.terminate();
+        window.currentUMAPWorker = null;
+    }
+    window.umapRenderId = (window.umapRenderId || 0) + 1;
+    currentEmbedding = null;
+    umapData = [];
+    const umapPlotDiv = document.getElementById('umap-plot');
+    if (umapPlotDiv) umapPlotDiv.innerHTML = '<p>UMAP is loading...</p>';
+    const saveUMAPButton = document.getElementById('saveUMAPCoordinates');
+    if (saveUMAPButton) saveUMAPButton.disabled = true;
+
     clearAllUploadInputs();
     toggleCheckboxVisibility("showGenes", document.getElementById("showGenes"));
     toggleCheckboxVisibility("showImage", document.getElementById("showImage"));
@@ -942,17 +959,25 @@ async function showDemo(demoValue = 'demo5', options = {}) {
         genesFile = './demoData/p4/TopExpressedGenes_SP4.csv';
     }
 
-    umapFile = `${positionsFile.substring(0, positionsFile.lastIndexOf('/') + 1)}SpotUMAP.csv`;
+    umapFile = `${positionsFile.substring(0, positionsFile.lastIndexOf('/') + 1)}SpotUMAP.csv?v=20261211-2`;
 
-    let positionsCsv = await fetch(positionsFile)
-    let positionsRes = await positionsCsv.text()
-    // console.log(positionsRes);
-    const positionsText = positionsRes;
+    const [positionsCsv, valuesCsv, genesCsv, umapCsv] = await Promise.all([
+        fetch(positionsFile),
+        fetch(valuesFile),
+        fetch(genesFile),
+        fetch(umapFile)
+    ]);
+    const [positionsText, valuesRes, genesText, umapText] = await Promise.all([
+        positionsCsv.text(),
+        valuesCsv.text(),
+        genesCsv.text(),
+        umapCsv.ok ? umapCsv.text() : Promise.resolve('')
+    ]);
+    if (demoLoadId !== window.demoLoadId) return;
+
     const positionsRows = positionsText.split('\n');
     positionsData = positionsRows.map(row => row.split(','));
 
-    let valuesCsv = await fetch(valuesFile);
-    let valuesRes = await valuesCsv.text();
     const parsed = Papa.parse(valuesRes.trim(), {
         header: false,
         skipEmptyLines: true,
@@ -966,15 +991,10 @@ async function showDemo(demoValue = 'demo5', options = {}) {
     generateCellTypeDropdown(getCellTypesFromCSV(valuesData));
     
 
-    let genesCsv = await fetch(genesFile)
-    let genesRes = await genesCsv.text()
-    const genesText = genesRes;
     const genesRows = genesText.split('\n');
     genesData = scaleData(genesRows.map(row => row.trim().split(',')));
 
-    const umapCsv = await fetch(umapFile);
     if (umapCsv.ok) {
-        const umapText = await umapCsv.text();
         umapData = prepareUMAPData(umapText.trim().split('\n').map(row => row.trim().split(',')));
     } else {
         umapData = [];
@@ -1002,6 +1022,7 @@ async function showDemo(demoValue = 'demo5', options = {}) {
 
     //triggering showUMAP in the background
     setTimeout(() => {
+        if (demoLoadId !== window.demoLoadId) return;
         showUMAP(1)
             .then(() => console.log("UMAP visualization completed."))
             .catch((error) => console.error("Error in showUMAP:", error));
@@ -1107,6 +1128,8 @@ function updateCheckboxStates() {
 
 async function showUMAP(showdemoCall = 0) {
     try {
+        const umapRenderId = (window.umapRenderId || 0) + 1;
+        window.umapRenderId = umapRenderId;
         if (window.currentUMAPWorker) {
             console.log("Terminating previous UMAP worker...");
             window.currentUMAPWorker.terminate();
@@ -1149,38 +1172,6 @@ async function showUMAP(showdemoCall = 0) {
 
             return `<b>Cluster Info:</b><br>${clusterInfoText}<br><br><b>Top Cell Types:</b><br>${cellTypesText}`;
         });
-        const geneNames = Object.keys(topExpressedGenes[0]);
-
-        const numRows = topExpressedGenes.length;
-        const geneExpressionMatrix = geneNames.map(gene => 
-            topExpressedGenes.map(row => parseFloat(row[gene]) || 0)
-        );
-
-        // Compute mean and std deviation for each gene
-        const geneMeans = geneExpressionMatrix.map(values =>
-            values.reduce((sum, v) => sum + v, 0) / values.length
-        );
-        const geneStds = geneExpressionMatrix.map((values, i) => {
-            const mean = geneMeans[i];
-            const variance = values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length;
-            return Math.sqrt(variance) || 1;
-        });
-
-        // Normalize each value (z-score)
-        const geneExpressionData = Array.from({ length: numRows }, (_, i) =>
-            geneNames.map((_, j) =>
-                (geneExpressionMatrix[j][i] - geneMeans[j]) / geneStds[j]
-            )
-        );
-
-        if (geneExpressionData.some((row) => row.length === 0)) {
-            throw new Error('Some rows in gene expression data are empty.');
-        }
-
-        if (geneExpressionData.length !== clusters.length) {
-            throw new Error('Mismatch between gene expression rows and cluster labels.');
-        }
-
         let precomputedEmbedding = null;
         if (hasPrecomputedUMAP) {
             if (suppliedUMAP.length !== window.spotClusterMembership.length) {
@@ -1196,12 +1187,47 @@ async function showUMAP(showdemoCall = 0) {
             }
         }
 
+        let geneExpressionData = null;
+        if (!precomputedEmbedding) {
+            const geneNames = Object.keys(topExpressedGenes[0]);
+            const numRows = topExpressedGenes.length;
+            const geneExpressionMatrix = geneNames.map(gene =>
+                topExpressedGenes.map(row => parseFloat(row[gene]) || 0)
+            );
+
+            const geneMeans = geneExpressionMatrix.map(values =>
+                values.reduce((sum, v) => sum + v, 0) / values.length
+            );
+            const geneStds = geneExpressionMatrix.map((values, i) => {
+                const mean = geneMeans[i];
+                const variance = values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length;
+                return Math.sqrt(variance) || 1;
+            });
+
+            geneExpressionData = Array.from({ length: numRows }, (_, i) =>
+                geneNames.map((_, j) =>
+                    (geneExpressionMatrix[j][i] - geneMeans[j]) / geneStds[j]
+                )
+            );
+
+            if (geneExpressionData.some((row) => row.length === 0)) {
+                throw new Error('Some rows in gene expression data are empty.');
+            }
+            if (geneExpressionData.length !== clusters.length) {
+                throw new Error('Mismatch between gene expression rows and cluster labels.');
+            }
+        }
+
         const worker = precomputedEmbedding ? null : new Worker('umapWorker.js');
         window.currentUMAPWorker = worker;
 
         return new Promise((resolve, reject) => {
             // Handle results from the worker
             const handleUMAPResult = (e) => {
+                if (umapRenderId !== window.umapRenderId) {
+                    resolve();
+                    return;
+                }
                 const {
                     success,
                     embedding,
@@ -1227,6 +1253,9 @@ async function showUMAP(showdemoCall = 0) {
                         text: window.top3CellTypeTexts
                     };
                     window.geneExpressionMatrix = topExpressedGenes;
+                    window.geneNameToIndex = new Map(
+                        Object.keys(topExpressedGenes[0] || {}).map((gene, index) => [gene, index])
+                    );
                     const selectedGenes = window.sketchOptions.selectedGenes || [];
                     if (window.mode === 'genes' && selectedGenes.length > 0) {
                         reGenerateUMAP(clusters, []);
@@ -1299,6 +1328,22 @@ function saveUMAPCoordinates() {
     URL.revokeObjectURL(url);
 }
 
+function getSelectedGeneAverages(geneMatrix, selectedGenes) {
+    if (!geneMatrix.length || !selectedGenes.length) return [];
+    const geneNames = Object.keys(geneMatrix[0]);
+    const nameToIndex = window.geneNameToIndex || new Map(geneNames.map((gene, index) => [gene, index]));
+    const indices = selectedGenes.map(gene => nameToIndex.get(gene)).filter(index => index !== undefined);
+    if (!indices.length) return geneMatrix.map(() => 0);
+
+    return geneMatrix.map(row => {
+        let sum = 0;
+        for (let i = 0; i < indices.length; i++) {
+            sum += parseFloat(row[geneNames[indices[i]]]) || 0;
+        }
+        return sum / indices.length;
+    });
+}
+
 function reGenerateUMAP(allClusters, selectedClusters) {
     if (selectedClusters.length === 0) {
         if(window.mode === 'cellComposition'){
@@ -1344,13 +1389,7 @@ function reGenerateUMAP(allClusters, selectedClusters) {
                 console.warn('Missing selected genes or gene expression matrix');
                 return;
             }
-            const allGeneNames = Object.keys(geneMatrix[0]);
-            const selectedGeneIndices = selectedGenes.map(g => allGeneNames.indexOf(g)).filter(i => i !== -1);
-
-            const avgExpressions = geneMatrix.map(row => {
-                const vals = selectedGeneIndices.map(i => parseFloat(row[allGeneNames[i]]) || 0);
-                return vals.reduce((sum, v) => sum + v, 0) / vals.length;
-            });
+            const avgExpressions = getSelectedGeneAverages(geneMatrix, selectedGenes);
 
             const maxScale = colorMap.length - 1;
             const geneColors = avgExpressions.map(val => {
@@ -1374,7 +1413,7 @@ function reGenerateUMAP(allClusters, selectedClusters) {
                 )
             };
 
-            Plotly.newPlot('umap-plot', [trace], getUMAPLayout(), config);
+            Plotly.react('umap-plot', [trace], getUMAPLayout(), config);
             const umapPlotDiv = document.getElementById('umap-plot');
 
             umapPlotDiv.on('plotly_hover', function(data) {
@@ -1511,13 +1550,7 @@ function highlightUMAPRow(allClusters, indexToHighlight) {
         const selectedGenes = window.sketchOptions.selectedGenes || [];
         const geneMatrix = window.geneExpressionMatrix || [];
         const colorMap = getColorScaleArray(window.selectedGeneColorScale || 'Viridis');
-        const allGeneNames = Object.keys(geneMatrix[0]);
-        const selectedGeneIndices = selectedGenes.map(g => allGeneNames.indexOf(g)).filter(i => i !== -1);
-
-        const avgExpressions = geneMatrix.map(row => {
-            const vals = selectedGeneIndices.map(i => parseFloat(row[allGeneNames[i]]) || 0);
-            return vals.reduce((sum, v) => sum + v, 0) / vals.length;
-        });
+        const avgExpressions = getSelectedGeneAverages(geneMatrix, selectedGenes);
 
         const maxScale = colorMap.length - 1;
         colorArray = avgExpressions.map(val => {
@@ -2275,11 +2308,12 @@ function populateGeneDropdown(dataHeaders) {
     const shouldSelectAll = !hasPrevious || validGenes.length === 0;
 
     const actuallySelected = shouldSelectAll ? [...dataHeaders] : [...validGenes];
+    const actuallySelectedSet = new Set(actuallySelected);
 
     // Sort for consistent UI
-    dataHeaders.sort().forEach((header, index) => {
+    [...dataHeaders].sort().forEach((header, index) => {
         const geneId = `geneOption${index}`;
-        const isChecked = actuallySelected.includes(header);
+        const isChecked = actuallySelectedSet.has(header);
 
         const li = document.createElement('li');
         li.innerHTML = `
@@ -2572,29 +2606,30 @@ function updateSpotColorsFromSelectedGenes() {
 
   if (selectedGenes.length === 0) return;
 
-  const selectedGeneIndices = selectedGenes.map(gene => dataHeaders.indexOf(gene));
+  const selectedGeneIndices = selectedGenes
+    .map(gene => dataHeaders.indexOf(gene))
+    .filter(index => index !== -1);
+  if (selectedGeneIndices.length === 0) return;
+  const includeGeneDetails = selectedGeneIndices.length <= 50;
 
   for (let i = 0; i < dataSpots.length; i++) {
     const spot = dataSpots[i];
     const geneRow = genesData[i + 1];
 
     // Compute expression and average
-    const expressionValues = selectedGeneIndices.map(idx => parseFloat(geneRow[idx]) || 0);
-    const avgExpression = expressionValues.reduce((a, b) => a + b, 0) / expressionValues.length;
+    let expressionSum = 0;
+    const geneList = [];
+    for (let j = 0; j < selectedGeneIndices.length; j++) {
+      const value = parseFloat(geneRow[selectedGeneIndices[j]]) || 0;
+      expressionSum += value;
+      if (includeGeneDetails && value > 0) geneList.push({ gene: selectedGenes[j], value });
+    }
+    const avgExpression = expressionSum / selectedGeneIndices.length;
 
     const colorIndex = Math.min(Math.floor(avgExpression), colorMap.length - 1);
     const baseColor = colorMap[colorIndex];
 
     // Build geneList similar to generateVis
-    let geneList = selectedGenes.map((gene, j) => ({
-      gene,
-      value: expressionValues[j]
-    }));
-
-    if (geneList.length > 1) {
-      geneList = geneList.filter(g => g.value > 0);
-    }
-
     geneList.sort((a, b) => b.value - a.value);
 
     // Preserve existing clusterInfo if available
