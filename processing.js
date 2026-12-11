@@ -816,7 +816,10 @@ async function showDemo(demoValue = 'demo5', options = {}) {
     currentEmbedding = null;
     umapData = [];
     const umapPlotDiv = document.getElementById('umap-plot');
-    if (umapPlotDiv) umapPlotDiv.innerHTML = '<p>UMAP is loading...</p>';
+    if (umapPlotDiv) {
+        if (typeof Plotly !== 'undefined') Plotly.purge(umapPlotDiv);
+        umapPlotDiv.innerHTML = '<p>UMAP is loading...</p>';
+    }
     const saveUMAPButton = document.getElementById('saveUMAPCoordinates');
     if (saveUMAPButton) saveUMAPButton.disabled = true;
 
@@ -1121,6 +1124,12 @@ function getUMAPLayout() {
     };
 }
 
+function renderUMAPPlot(traces) {
+    const plot = document.getElementById('umap-plot');
+    const method = plot && plot._fullLayout ? Plotly.react : Plotly.newPlot;
+    return method.call(Plotly, plot, traces, getUMAPLayout(), config);
+}
+
 function updateCheckboxStates() {
     const allCheckboxes = document.querySelectorAll('#cluster-dropdown-menu input[type="checkbox"]');
 
@@ -1148,6 +1157,7 @@ async function showUMAP(showdemoCall = 0) {
         }
         const umapPlotDiv = document.getElementById('umap-plot');
         document.getElementById('saveUMAPCoordinates').disabled = true;
+        Plotly.purge(umapPlotDiv);
         umapPlotDiv.innerHTML = '<p>UMAP is loading...</p>';
         umapPlotDiv.style.textAlign = 'center';
         const suppliedUMAP = Array.isArray(umapData) && umapData.length > 0 ? transformFileData(umapData) : [];
@@ -1271,7 +1281,7 @@ async function showUMAP(showdemoCall = 0) {
                     if (window.mode === 'genes' && selectedGenes.length > 0) {
                         reGenerateUMAP(clusters, []);
                     } else {
-                        Plotly.react('umap-plot', [trace], getUMAPLayout(), config);
+                        renderUMAPPlot([trace]);
                         const umapPlotDiv = document.getElementById('umap-plot');
 
                         umapPlotDiv.on('plotly_hover', function(data) {
@@ -1379,7 +1389,7 @@ function reGenerateUMAP(allClusters, selectedClusters) {
                 hoverinfo: 'text',
                 text: window.top3CellTypeTexts
             };
-            Plotly.react('umap-plot', [originalTrace], getUMAPLayout(), config);
+            renderUMAPPlot([originalTrace]);
             const umapPlotDiv = document.getElementById('umap-plot');
 
             umapPlotDiv.on('plotly_hover', function(data) {
@@ -1424,7 +1434,7 @@ function reGenerateUMAP(allClusters, selectedClusters) {
                 )
             };
 
-            Plotly.react('umap-plot', [trace], getUMAPLayout(), config);
+            renderUMAPPlot([trace]);
             const umapPlotDiv = document.getElementById('umap-plot');
 
             umapPlotDiv.on('plotly_hover', function(data) {
@@ -1464,7 +1474,7 @@ function reGenerateUMAP(allClusters, selectedClusters) {
         )
     };
 
-    Plotly.react('umap-plot', [trace], getUMAPLayout(), config);
+    renderUMAPPlot([trace]);
 
     umapPlotDiv.on('plotly_hover', function(data) {
     if (data && data.points && data.points.length > 0) {
@@ -1522,7 +1532,7 @@ function highlightCellTypesOnUMAP(selectedCellTypes) {
         text: window.top3CellTypeTexts
     };
 
-    Plotly.react("umap-plot", [trace], getUMAPLayout(), config);
+    renderUMAPPlot([trace]);
 
     umapPlotDiv.on('plotly_hover', function (data) {
         if (data?.points?.length) {
@@ -1607,11 +1617,11 @@ function highlightUMAPRow(allClusters, indexToHighlight) {
     };
 
     const newTraces = [allPointsTrace];
-    Plotly.react('umap-plot', [allPointsTrace, highlightedPointTrace], getUMAPLayout(), config);
+    renderUMAPPlot([allPointsTrace, highlightedPointTrace]);
     umapPlotDiv.on('plotly_hover', function(data) {
         let middleIndex = data?.points?.[0]?.pointIndex ?? -1;
         window.highlightedSpotIndex = middleIndex + 1;
-        Plotly.react('umap-plot', newTraces, getUMAPLayout());
+        renderUMAPPlot(newTraces);
     });
 
     umapPlotDiv.on('plotly_unhover', function() {
