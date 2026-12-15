@@ -137,17 +137,21 @@ function clearCanvas() {
   clear()
 }
 
-function setupCanvas(width, height, newSpots) {
+function setupCanvas(width, height, newSpots, options = {}) {
+  const preserveViewport = options.preserveViewport === true;
   spots = []
   canvasWidth = width;
   canvasHeight = height;
   resizeCanvas(canvasWidth, canvasHeight);
   spots = newSpots;
 
-  // Reset zoom and pan when setting up a new canvas
-  zoomFactor = 1;
-  panX = 0;
-  panY = 0;
+  // Keep the user's location when only the visualisation mode changes.
+  // New datasets still use the default reset behaviour.
+  if (!preserveViewport) {
+    zoomFactor = 1;
+    panX = 0;
+    panY = 0;
+  }
 
   const canvasEl = document.getElementById("canvasContainer")?.querySelector("canvas");
 
@@ -227,7 +231,7 @@ async function showSpotInfo(clickedHex, allSpots, index, barcode, barChartData, 
   // Save current clicked spot for future comparison
   lastClickedSpot = clickedHex;
 
-  geneContent.innerHTML = `<div class="text-muted px-2 py-1">Loading marker genes...</div>`;
+  geneContent.innerHTML = `<div class="text-muted px-2 py-1">Loading genes/markers...</div>`;
   popup.style.display = "block";
   popup.offsetWidth;
 

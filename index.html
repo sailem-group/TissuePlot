@@ -10,7 +10,7 @@
 
   <title>TissuePlot</title>
 
-  <link rel="stylesheet" type="text/css" href="style.css">
+  <link rel="stylesheet" type="text/css" href="style.css?v=20261215-2">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
@@ -61,7 +61,7 @@
               <div id="barChart" style="height: 200px; margin-top: 10px; margin-bottom: 10px; width: 310px;"></div>
             </div>
 
-            <div style="margin-top: 10px;"><strong>Cluster <span id="popupCluster"></span>-associated Genes:</strong>
+            <div style="margin-top: 10px;"><strong>Cluster <span id="popupCluster"></span>-associated Genes/Markers:</strong>
             </div>
             <div id="popupGeneContent"
               style="max-height: 130px; overflow-y: auto; padding-right: 4px; white-space: pre-wrap; margin-top: 5px;">
@@ -82,11 +82,11 @@
               </div>
             </div>
             <div id="stackGeneClusterInfo" style="margin-top: 20px; display: none;">
-              <div><strong><span id="SelectedGeneTypeForCluster"></span> Expression per Cluster:</strong></div>
+              <div><strong>Gene/Marker expression per Cluster: <span id="SelectedGeneTypeForCluster"></span></strong></div>
               <div id="geneClusterBarChart" style="width: 300px; height: 200px;"></div>
             </div>
             <div id="stackGeneCellInfo" style="margin-top: 20px; display: none;">
-              <div><strong><span id="SelectedGeneTypeForCell"></span> Expression per Cell type:</strong></div>
+              <div><strong>Gene/Marker expression per Cell type: <span id="SelectedGeneTypeForCell"></span></strong></div>
               <div id="geneCellTypeBarChart" style="width: 300px; height: 200px;"></div>
             </div>
             <div id="stackSpotInfo" style="margin-top: 20px;">
@@ -174,7 +174,7 @@
                   <br> Use the following file names exactly:
                   - SpotPositions.csv (positions file)
                   - SpotClusterMembership.csv (values file)
-                  - TopExpressedGenes.csv (genes file)
+                  - TopExpressedGenes.csv (gene/marker file)
                   - tissue_image.png (image file)
                   - SpotUMAP.csv (UMAP file)" style="z-index: 99;"></i>
                 </label>
@@ -201,7 +201,7 @@
               </div>
 
               <div class="mb-3">
-                <label for="genesUpload" class="form-label">Upload Genes File <sub>(.CSV only)</sub></label>
+                <label for="genesUpload" class="form-label">Upload Gene/Marker File <sub>(.CSV only)</sub></label>
                 <input type="file" class="form-control" id="genesUpload" accept=".csv" />
               </div>
 
@@ -218,7 +218,7 @@
               <div class="mb-2">
                 <label for="cellTypeUpload" class="form-label">
                   Upload Cell Type Images <sub>(.svg only)</sub>
-                  <i class="fas fa-info-circle tooltip-icon ms-1" data-bs-toggle="tooltip" title="To enable Cell Type Emoji upload, make sure both the Cell Proportion and Gene files are uploaded. Match SVG names to cell types." style="z-index: 99;"></i>
+                  <i class="fas fa-info-circle tooltip-icon ms-1" data-bs-toggle="tooltip" title="To enable Cell Type Emoji upload, make sure both the Cell Proportion and Gene/Marker files are uploaded. Match SVG names to cell types." style="z-index: 99;"></i>
                 </label>
                 <input id="input-2" name="input2[]" type="file" class="form-control" accept=".svg" multiple disabled>
                 <p id="svg-file-list" class="mt-2 small text-muted"></p>
@@ -282,6 +282,10 @@
           <div id="showImageContainer" class="mb-1 d-flex justify-content-start align-items-start">
             <input type="checkbox" class="form-check-input" id="showImage" />
             <label for="showImage" class="form-label mx-2">Tissue Image</label>
+            <i class="fas fa-info-circle tooltip-icon text-muted mt-1" role="button" tabindex="0"
+              aria-label="About Tissue Image" data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+              data-bs-placement="top"
+              title="Display the underlying tissue image to examine molecular and cellular phenotypes in their morphological context. Adjust the image opacity to balance the visibility of the tissue image and overlaid information. The image alignment can also be adjusted if needed."></i>
           </div>
 
           <div id="imageOpacityContainer" class="ms-4 mb-3" style="max-width: 300px; display: none;">
@@ -338,6 +342,10 @@
               <div class="d-flex align-items-center gap-2">
                 <input type="checkbox" class="form-check-input" id="showCluster" />
                 <label for="showCluster" class="form-label mb-0">Cluster View</label>
+                <i class="fas fa-info-circle tooltip-icon text-muted" role="button" tabindex="0"
+                  aria-label="About Cluster View" data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+                  data-bs-placement="top"
+                  title="Visualize cluster identities using symbols or numbers at the centre of each hexagon. Multiple clustering definitions (e.g., based on gene expression or copy number alterations) can be uploaded and selected using the menu icon (☰) on the right."></i>
               </div>
 
               <div class="dropdown" id="clusterDropdownWrapper" style="position: relative; width: 145px;">
@@ -376,6 +384,10 @@
           <div class="mb-1 d-flex justify-content-start align-items-start">
             <input class="form-check-input" type="checkbox" name="showComposition" id="showComposition" checked>
             <label for="showComposition" class="form-label mx-2">Cell Type View</label>
+            <i class="fas fa-info-circle tooltip-icon text-muted me-2 mt-1" role="button" tabindex="0"
+              aria-label="About Cell Type View" data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+              data-bs-placement="top"
+              title="Visualize the dominant cell type at each spot using hexagon border colours or cell type icons. Enable the Detailed Cell Type View to visualize the major contributing cell types as inset hexagons. Hover over or click on a spot to access additional cell type information."></i>
 
             <div class="dropdown" id="cellTypeDropdownWrapper" style="position: relative;">
               <button class="form-select form-select-sm" type="button" id="customCellTypeDropdownBtn"
@@ -414,7 +426,7 @@
             <div class="form-check">
               <input class="form-check-input" type="radio" name="cellPropView" id="showCellEmojiView"
                 value="showCellEmojiView">
-              <label class="form-check-label" for="showCellEmojiView">Add emoji</label>
+              <label class="form-check-label" for="showCellEmojiView">Cell type icon</label>
             </div>
             <div class="form-check">
               <input class="form-check-input" type="radio" name="cellPropView" id="showAllLevels" value="showAllLevels">
@@ -424,10 +436,14 @@
 
           <div class="mb-1 d-flex justify-content-start align-items-start">
             <input class="form-check-input" type="checkbox" name="showGenes" id="showGenes">
-            <label for="showGenes" class="form-label mx-2">Gene View</label>
+            <label for="showGenes" class="form-label mx-2">Gene/Marker View</label>
+            <i class="fas fa-info-circle tooltip-icon text-muted mt-1" role="button" tabindex="0"
+              aria-label="About Gene/Marker View" data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+              data-bs-placement="top"
+              title="Visualize spatial gene expression or marker intensities using hexagon border colours. Select one or more genes/markers to display their average expression. This view can be combined with cell type icons or cluster identities."></i>
 
             <div class="dropdown " id="expressionThresholdWrapper"
-              style="position: relative; margin-left: 30px; max-width: 200px;">
+              style="position: relative; margin-left: 10px; max-width: 200px;">
               <button class="form-select form-select-sm" type="button" id="expressionThresholdBtn"
                 data-bs-toggle="dropdown" aria-expanded="false">
                 Select Level
@@ -445,7 +461,7 @@
           <div class="ms-4 mb-3 d-flex justify-content-start align-items-start gap-3">
             <div class="form-check">
               <input type="checkbox" class="form-check-input" id="showEmojiView" />
-              <label for="showEmojiView" class="form-label">Add emoji</label>
+              <label for="showEmojiView" class="form-label">Cell type icon</label>
             </div>
           </div>
 
@@ -470,20 +486,22 @@
 
           <div id="gene-specific" class="hidden">
             <div class="mb-3 d-flex flex-column align-items-start">
-              <label for="selectGenes" class="form-label">Select Tagret Gene
-                <i class="fas fa-info-circle tooltip-icon ms-1" data-bs-toggle="tooltip" data-bs-placement="top"
-                  title="By default, all genes are selected and their expression values are averaged and displayed. To customize the view, you can select specific genes but at least one gene must be selected."
+              <label for="geneDropdown" class="form-label">Select Gene/Marker
+                <i class="fas fa-info-circle tooltip-icon text-muted ms-1" role="button" tabindex="0"
+                  aria-label="About selecting genes or markers" data-bs-toggle="tooltip"
+                  data-bs-trigger="hover focus click" data-bs-placement="top"
+                  title="Markers may represent RNA or protein measurements. By default, all markers are selected and their values are averaged. Select at least one marker to customize the view."
                   style="z-index: 99;"></i>
               </label>
 
               <!-- Dropdown and button side-by-side -->
               <div class="d-flex align-items-center gap-2 w-100">
-                <div class="dropdown w-100">
-                  <button class="dropdown-toggle w-100 d-flex justify-content-between align-items-center p-2"
+                <div class="dropdown" id="markerDropdownWrapper">
+                  <button class="dropdown-toggle d-flex justify-content-between align-items-center p-2"
                     type="button" id="geneDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                    Select Genes
+                    Select Gene/Marker
                   </button>
-                  <div class="dropdown-menu w-100 p-2" aria-labelledby="geneDropdown"
+                  <div class="dropdown-menu p-2" id="markerDropdownMenu" aria-labelledby="geneDropdown"
                     style="max-height: 300px; overflow-y: auto;">
 
                     <!-- Search box with icon -->
@@ -491,8 +509,8 @@
                       <span class="input-group-text" id="search-icon">
                         <i class="bi bi-search"></i>
                       </span>
-                      <input type="text" id="geneSearchInput" class="form-control" placeholder="Search genes..."
-                        aria-label="Search genes" aria-describedby="search-icon">
+                      <input type="text" id="geneSearchInput" class="form-control" placeholder="Search genes/markers..."
+                        aria-label="Search genes or markers" aria-describedby="search-icon">
                     </div>
                     <!-- Select All -->
                     <div class="form-check mb-2">
@@ -562,9 +580,9 @@
 
   <!-- App Scripts-->
   <script src="utils.js"></script>
-  <script type="module" src="processing.js?v=20261211-9"></script>
+  <script type="module" src="processing.js?v=20261215-1"></script>
   <script src="charts.js"></script>
-  <script src="sketch.js"></script>
+  <script src="sketch.js?v=20261215-1"></script>
 </body>
 
 </html>

@@ -244,8 +244,8 @@ window.updateSelectedGeneLabel = function() {
     geneType.textContent = selected[0]; // Single gene
     geneCellType.textContent = selected[0];
   } else {
-    geneType.textContent = "Selected Gene(s)"; // Multiple
-    geneCellType.textContent = "Selected Gene(s)";
+    geneType.textContent = "Selected Gene/Marker(s)"; // Multiple
+    geneCellType.textContent = "Selected Gene/Marker(s)";
   }
 }
 
@@ -2344,11 +2344,11 @@ function populateGeneDropdown(dataHeaders) {
     window.sketchOptions.selectedGenes = actuallySelected;
 }
 
-window.generateVis = function () {
+window.generateVis = function (options = {}) {
     dataSpots = [];
     if (!document.querySelector("#canvasContainer canvas")) {
         // console.warn("Canvas not ready yet, delaying generateVis");
-        setTimeout(generateVis, 50);
+        setTimeout(() => generateVis(options), 50);
         return;
     }
     if (!positionsData || positionsData.length == 0) {
@@ -2452,7 +2452,7 @@ window.generateVis = function () {
 
     else if (mode === "genes") {
         if (!genesData || genesData.length === 0) {
-            alert("Genes Data missing");
+            alert("Gene/Marker data missing");
             haltProcess();
             return;
         }
@@ -2577,7 +2577,12 @@ window.generateVis = function () {
         }
     }
     window.drawAtWill = true;
-    setupCanvas(Math.floor(window.innerWidth * 0.74), window.innerHeight, dataSpots);
+    setupCanvas(
+        Math.floor(window.innerWidth * 0.74),
+        window.innerHeight,
+        dataSpots,
+        { preserveViewport: options.preserveViewport === true }
+    );
 };
 
 window.recomputeGeneExpressionStats = function () {
@@ -2695,7 +2700,7 @@ function modeChange(mode) {
         return;
     }
     window.mode = mode;
-    generateVis();
+    generateVis({ preserveViewport: true });
 }
 
 function showCompositionChanged(e) {
